@@ -1,0 +1,28 @@
+# Build output
+dist/
+
+# Dependencies and tool state
+node_modules/
+.wrangler/
+coverage/
+*.log
+
+# Local databases, exports and other private data
+.local/
+private/
+data/
+*.sqlite
+*.sqlite-*
+*.db
+english-log-export*.json
+
+# Credentials
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

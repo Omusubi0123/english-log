@@ -1,0 +1,16 @@
+{
+  "name": "english-log",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private, personal English correction journal for a D1-backed Worker.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "demo": "node scripts/build.mjs && node scripts/demo-server.mjs --demo",
+    "demo:empty": "node scripts/build.mjs && node scripts/demo-server.mjs --demo --empty",
+    "test": "node scripts/build.mjs && node --test tests/*.test.mjs"
+  }
+}
