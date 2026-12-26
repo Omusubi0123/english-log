@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filterCorrections, filterPhrases, phraseProgress, shuffled } from '../src/client/lib/deck.js';
+import {
+  countByDate,
+  filterCorrections,
+  filterPhrases,
+  parsePhraseRoute,
+  phraseProgress,
+  phraseRouteParams,
+  shuffled,
+} from '../src/client/lib/deck.js';
 import { diffWords } from '../src/client/lib/diff.js';
 import { parseImport } from '../src/client/lib/import.js';
 import {
@@ -171,6 +179,62 @@ test('filters: search terms, category and status combine', () => {
   ];
   assert.equal(filterPhrases(phrases, { query: '', category: 'X', status: 'new' }).length, 1);
   assert.deepEqual(phraseProgress(phrases), { total: 2, learned: 1, later: 0, fresh: 1 });
+});
+
+// Synthetic, newest first like the API.
+const datedPhrases = [
+  { id: 'd', japanese: '依頼', english: 'Ask', category: 'X', example: null, status: 'new', dateAdded: '2025-03-01' },
+  { id: 'c', japanese: '確認', english: 'Check', category: 'X', example: null, status: 'learned', dateAdded: '2025-02-28' },
+  { id: 'b', japanese: '議論', english: 'Discuss', category: 'Y', example: null, status: 'new', dateAdded: '2025-02-28' },
+  { id: 'a', japanese: '再開', english: 'Resume', category: 'Y', example: null, status: 'later', dateAdded: '2024-02-28' },
+];
+const anyPhrase = { query: '', category: '', status: '' };
+
+test('phrases by date: only the chosen day, combined with the other filters', () => {
+  const ids = (filter) => filterPhrases(datedPhrases, { ...anyPhrase, ...filter }).map(({ id }) => id);
+  assert.deepEqual(ids({}), ['d', 'c', 'b', 'a']);
+  assert.deepEqual(ids({ date: '' }), ['d', 'c', 'b', 'a']);
+  assert.deepEqual(ids({ date: '2025-02-28' }), ['c', 'b']);
+  assert.deepEqual(ids({ date: '2025-02-28', status: 'new' }), ['b']);
+  assert.deepEqual(ids({ date: '2025-02-28', category: 'X', query: 'check' }), ['c']);
+  assert.deepEqual(ids({ date: '2025-02-28', query: 'ask' }), []);
+  assert.deepEqual(ids({ date: '2025-02-27' }), []);
+});
+
+test('phrases by date: each count equals the list shown for that date', () => {
+  assert.deepEqual([...countByDate(datedPhrases)], [['2025-03-01', 1], ['2025-02-28', 2], ['2024-02-28', 1]]);
+  assert.equal(countByDate([]).size, 0);
+  for (const filter of [anyPhrase, { ...anyPhrase, status: 'new' }, { ...anyPhrase, category: 'Y' }]) {
+    for (const [date, count] of countByDate(filterPhrases(datedPhrases, filter))) {
+      assert.equal(filterPhrases(datedPhrases, { ...filter, date }).length, count, date);
+    }
+  }
+});
+
+test('phrase routes: mode and date survive a round trip through the URL', () => {
+  const latest = '2025-03-01';
+  const routes = [
+    [{ mode: 'list', date: '' }, ''],
+    [{ mode: 'practice', date: '' }, 'mode=practice'],
+    [{ mode: 'calendar', date: '' }, 'mode=calendar'],
+    [{ mode: 'calendar', date: '2025-02-28' }, 'mode=calendar&date=2025-02-28'],
+    [{ mode: 'calendar', date: latest }, 'mode=calendar&date=2025-03-01'],
+  ];
+  for (const [route, query] of routes) {
+    assert.equal(new URLSearchParams(phraseRouteParams(route)).toString(), query);
+    assert.deepEqual(parsePhraseRoute(Object.fromEntries(new URLSearchParams(query)), latest), route);
+  }
+});
+
+test('phrase routes: unusable values fall back safely', () => {
+  const latest = '2025-03-01';
+  for (const date of [undefined, '', 'today', '2025-02-30', '2025-3-1', '2025-03-02']) {
+    assert.deepEqual(parsePhraseRoute({ mode: 'calendar', date }, latest), { mode: 'calendar', date: '' }, String(date));
+  }
+  // A date never limits the list or the practice deck.
+  assert.deepEqual(parsePhraseRoute({ mode: 'other', date: latest }, latest), { mode: 'list', date: '' });
+  assert.deepEqual(parsePhraseRoute({ date: latest }, latest), { mode: 'list', date: '' });
+  assert.deepEqual(parsePhraseRoute({ mode: 'practice', date: latest }, latest), { mode: 'practice', date: '' });
 });
 
 test('shuffle keeps every card and does not change its input', () => {

@@ -1,14 +1,30 @@
+import { createCalendar } from '../components/calendar.js';
 import { emptyState, errorState, loadingState, pageHeader, searchField, segmented, selectField } from '../components/common.js';
-import { filterPhrases, phraseProgress, shuffled, uniqueCategories } from '../lib/deck.js';
+import {
+  countByDate,
+  filterPhrases,
+  parsePhraseRoute,
+  phraseProgress,
+  phraseRouteParams,
+  shuffled,
+  uniqueCategories,
+} from '../lib/deck.js';
 import { h, icon, keepFocus } from '../lib/dom.js';
 import { formatDate, formatNumber, formatPercent } from '../lib/format.js';
-import { loadPhrases, savePhraseStatus, store } from '../lib/store.js';
+import { latestSelectableDate, loadPhrases, savePhraseStatus, store } from '../lib/store.js';
 
 const LIST_PAGE = 60;
 const STATUS_LABELS = { new: '未学習', learned: '習得済み', later: 'あとで練習' };
+const PHRASE_DAYS = {
+  describe: (date, added) => `${formatDate(date)}、${added ? `フレーズ${formatNumber(added)}件` : 'フレーズなし'}`,
+  mark: (added) => h('span', { class: 'calendar-count' }, formatNumber(added)),
+  legend: () => h('span', {}, '数字は追加した件数（絞り込みを反映）'),
+};
 
 export function createPhrases(context) {
+  let params = {};
   let mode = 'list';
+  let date = ''; // Only ever set in calendar mode.
   let filter = { query: '', category: '', status: '' };
   let visibleCount = LIST_PAGE;
   let deck = [];
@@ -23,17 +39,25 @@ export function createPhrases(context) {
   const toolbar = h('div', { class: 'toolbar' });
   const count = h('span', { class: 'count', role: 'status' });
   const body = h('div', {});
+  const selectDate = (value) => context.navigate('phrases', phraseRouteParams({ mode: 'calendar', date: value }));
+  const calendar = createCalendar({ onselect: selectDate, days: PHRASE_DAYS });
+  const dayTitle = h('h2', { tabindex: '-1', 'aria-live': 'polite' });
+  const allDates = h('button', { type: 'button', class: 'button', onclick: () => selectDate('') }, 'すべての日付を表示');
+  const dayHeader = h('div', { class: 'day-header' }, dayTitle, allDates);
+  const browser = h('div', {}, calendar.el, h('div', { class: 'phrase-results stack' }, dayHeader, body));
+  calendar.el.hidden = true;
+  dayHeader.hidden = true;
   // A permanent live region: regions inserted together with their text are not read out.
   const announcer = h('p', { class: 'sr-only', 'aria-live': 'polite' });
   const el = h(
     'div',
     { class: 'page' },
     pageHeader('フレーズ', '言いたかった日本語と、その英語表現です。', modeSwitch),
-    h('div', { class: 'stack' }, progress, h('div', { class: 'filter-row' }, toolbar, count), body),
+    h('div', { class: 'stack' }, progress, h('div', { class: 'filter-row' }, toolbar, count), browser),
     announcer,
   );
 
-  const matching = () => filterPhrases(store.phrases, filter);
+  const matching = () => filterPhrases(store.phrases, { ...filter, date });
   const byId = (id) => store.phrases.find((phrase) => phrase.id === id);
 
   function renderModeSwitch() {
@@ -42,8 +66,11 @@ export function createPhrases(context) {
         segmented({
           label: '表示モード',
           value: mode,
-          options: [['list', '一覧'], ['practice', '練習']],
-          onchange: (value) => context.navigate('phrases', value === 'practice' ? { mode: 'practice' } : {}),
+          options: [['list', '一覧'], ['calendar', 'カレンダー'], ['practice', '練習']],
+          onchange: (value) => {
+            // Pressing the current mode again must not drop the selected date.
+            if (value !== mode) context.navigate('phrases', phraseRouteParams({ mode: value }));
+          },
         }),
       ),
     );
@@ -103,7 +130,36 @@ export function createPhrases(context) {
     isRevealed = false;
   }
 
-  function renderBody() {
+  const newestPhraseDate = () =>
+    store.phrases.reduce((newest, phrase) => (phrase.dateAdded > newest ? phrase.dateAdded : newest), '');
+
+  /** The day list is loaded separately, so the newest phrase may be ahead of it. */
+  function latestDate() {
+    const newest = newestPhraseDate();
+    const latest = latestSelectableDate();
+    return newest > latest ? newest : latest;
+  }
+
+  function renderCalendar(action) {
+    const isShown = mode === 'calendar' && store.phrases.length > 0;
+    browser.className = isShown ? 'phrase-browser' : '';
+    calendar.el.hidden = !isShown;
+    dayHeader.hidden = !isShown;
+    if (!isShown) return;
+    dayTitle.textContent = date === '' ? 'すべての日付' : `${formatDate(date)}に追加`;
+    allDates.hidden = date === '';
+    calendar[action]({
+      byDate: countByDate(filterPhrases(store.phrases, filter)),
+      today: store.today,
+      latest: latestDate(),
+      selected: date,
+      initial: newestPhraseDate(),
+    });
+  }
+
+  /** Navigation passes 'update'; the default 'refresh' keeps the month being viewed. */
+  function renderBody(calendarAction = 'refresh') {
+    renderCalendar(calendarAction);
     keepFocus(body, () => {
       if (store.phrases.length === 0) {
         count.textContent = '';
@@ -114,7 +170,18 @@ export function createPhrases(context) {
       }
       const total = mode === 'practice' ? deck.length : matching().length;
       count.textContent = `${formatNumber(total)}件`;
-      if (total === 0) {
+      if (date !== '' && !store.phrases.some((phrase) => phrase.dateAdded === date)) {
+        body.replaceChildren(
+          h(
+            'section',
+            { class: 'card' },
+            emptyState(
+              'この日に追加したフレーズはありません',
+              'カレンダーで数字のある日を選んでください。同じフレーズは、最初に追加した日にだけ表示されます。',
+            ),
+          ),
+        );
+      } else if (total === 0) {
         body.replaceChildren(
           h(
             'section',
@@ -327,8 +394,21 @@ export function createPhrases(context) {
     action();
   }
 
+  /** Applies the URL and reports whether the mode or the date changed. */
+  function applyRoute() {
+    const route = parsePhraseRoute(params, latestDate());
+    const changed = route.mode !== mode || route.date !== date;
+    if (route.date !== date) visibleCount = LIST_PAGE;
+    ({ mode, date } = route);
+    renderModeSwitch();
+    return changed;
+  }
+
   async function load() {
     isReady = false;
+    // Dates can only be checked once the phrases are here; the mode is known already.
+    ({ mode, date } = parsePhraseRoute(params, ''));
+    renderModeSwitch();
     body.replaceChildren(h('section', { class: 'card' }, loadingState()));
     try {
       await loadPhrases();
@@ -337,26 +417,30 @@ export function createPhrases(context) {
       return;
     }
     isReady = true;
+    applyRoute();
     buildDeck();
     renderProgress();
     renderToolbar();
-    renderBody();
+    renderBody('update');
   }
 
   document.addEventListener('keydown', onKeydown);
 
   return {
     el,
-    update(params) {
-      const nextMode = params.mode === 'practice' ? 'practice' : 'list';
-      const changed = nextMode !== mode;
-      mode = nextMode;
-      renderModeSwitch();
-      if (!isReady) load();
-      else if (changed) {
-        buildDeck();
-        renderBody();
+    update(nextParams) {
+      params = nextParams;
+      // Reloading the day list also drops the phrases, so isReady alone is not enough.
+      if (!isReady || !store.phrases) {
+        load();
+        return;
       }
+      if (!applyRoute()) return;
+      const wasCleared = document.activeElement === allDates;
+      buildDeck();
+      renderBody('update');
+      // That button is hidden once pressed; keep the keyboard position next to it.
+      if (wasCleared && allDates.hidden) dayTitle.focus();
     },
     destroy() {
       document.removeEventListener('keydown', onKeydown);

@@ -1293,6 +1293,51 @@ main {
   font-size: 12px;
 }
 
+.phrase-browser {
+  display: grid;
+  grid-template-areas: "results calendar";
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 16px;
+}
+
+.phrase-results {
+  grid-area: results;
+}
+
+.phrase-browser .calendar-card {
+  position: sticky;
+  top: 16px;
+}
+
+.phrase-browser .day-header {
+  min-height: 32px;
+}
+
+.day-header h2 {
+  font-size: 16px;
+}
+
+.day-header h2:focus {
+  outline: none;
+}
+
+.phrase-browser .calendar-day {
+  height: 42px;
+  padding-bottom: 14px;
+}
+
+.calendar-count {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  left: 0;
+  color: #7ee787;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
 .phrase-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
@@ -1518,6 +1563,10 @@ main {
     grid-template-columns: minmax(0, 1fr) 256px;
   }
 
+  .phrase-browser {
+    grid-template-columns: minmax(0, 1fr) 264px;
+  }
+
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1594,6 +1643,21 @@ main {
 
   .topics-card {
     align-self: stretch;
+  }
+
+  .phrase-browser {
+    grid-template-areas:
+      "calendar"
+      "results";
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phrase-browser .calendar-card {
+    position: static;
+  }
+
+  .phrase-browser .calendar-day {
+    height: 44px;
   }
 
   .button,

@@ -157,6 +157,15 @@ Logs contain only the error code, never request content or driver messages.
 - **Heatmap levels** are quartiles of the days with at least one word in the shown range; the
   legend prints the exact ranges.
 
+## Phrases by date
+
+フレーズ has three modes: 一覧, カレンダー and 練習. The calendar shows how many phrases were
+added on each date, after the current filters, and selecting a date lists only those. A
+phrase belongs to the earliest date it was recorded on, so a repeat adds nothing to later dates.
+
+The selection is part of the URL (`#/phrases?mode=calendar&date=YYYY-MM-DD`), so reloading
+and the browser's back button work. Without a usable date, all phrases are listed.
+
 ## Keyboard
 
 | Where | Keys |

@@ -1,4 +1,6 @@
-const fold = (text) => String(text ?? '').normalize('NFKC').toLowerCase();
+import { isValidDate } from '../../shared/dates.js';
+
+const fold =(text) => String(text ?? '').normalize('NFKC').toLowerCase();
 
 /** Every whitespace-separated term must appear in at least one of the fields. */
 export function matchesQuery(fields, query) {
@@ -17,13 +19,36 @@ export function filterCorrections(corrections, { query, category }) {
   );
 }
 
-export function filterPhrases(phrases, { query, category, status }) {
+/** `date` limits the result to phrases added on that day; '' means any day. */
+export function filterPhrases(phrases, { query, category, status, date = '' }) {
   return phrases.filter(
     (item) =>
+      (date === '' || item.dateAdded === date) &&
       (category === '' || item.category === category) &&
       (status === '' || item.status === status) &&
       matchesQuery([item.japanese, item.english, item.category, item.example], query),
   );
+}
+
+/** Map of 'YYYY-MM-DD' to the number of phrases added that day. */
+export function countByDate(phrases) {
+  const counts = new Map();
+  for (const { dateAdded } of phrases) counts.set(dateAdded, (counts.get(dateAdded) ?? 0) + 1);
+  return counts;
+}
+
+/** Reads the phrase page's URL parameters. An unusable date means "no date selected". */
+export function parsePhraseRoute(params, latest) {
+  if (params.mode === 'practice') return { mode: 'practice', date: '' };
+  if (params.mode !== 'calendar') return { mode: 'list', date: '' };
+  const isUsable = isValidDate(params.date) && params.date <= latest;
+  return { mode: 'calendar', date: isUsable ? params.date : '' };
+}
+
+/** The inverse of parsePhraseRoute; default values are left out of the URL. */
+export function phraseRouteParams({ mode, date = '' }) {
+  if (mode === 'list') return {};
+  return mode === 'calendar' && date !== '' ? { mode, date } : { mode };
 }
 
 export function phraseProgress(phrases) {

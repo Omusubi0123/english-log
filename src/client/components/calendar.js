@@ -2,13 +2,22 @@ import { addDays, addMonths, lastDayOfMonth, monthOf, shiftMonth, startOfWeek, w
 import { h, icon } from '../lib/dom.js';
 import { formatDate, formatMonth, formatNumber, WEEKDAYS } from '../lib/format.js';
 
-function describe(date, day) {
-  if (!day) return `${formatDate(date)}、記録なし`;
-  const partial = day.coverage === 'partial' ? '、一部のみ集計' : '';
-  return `${formatDate(date)}、${formatNumber(day.wordCount)}語、訂正${day.correctionCount}件${partial}`;
-}
+/** Default look: `byDate` holds journal days. */
+const JOURNAL_DAYS = {
+  describe(date, day) {
+    if (!day) return `${formatDate(date)}、記録なし`;
+    const partial = day.coverage === 'partial' ? '、一部のみ集計' : '';
+    return `${formatDate(date)}、${formatNumber(day.wordCount)}語、訂正${day.correctionCount}件${partial}`;
+  },
+  mark: (day) => h('i', { class: day.coverage === 'partial' ? 'dot dot-partial' : 'dot' }),
+  legend: () => [
+    h('span', {}, h('i', { class: 'dot' }), '記録あり'),
+    h('span', {}, h('i', { class: 'dot dot-partial' }), '一部のみ'),
+  ],
+};
 
-export function createCalendar({ onselect }) {
+/** `days` says how a date's `byDate` value is described, marked and explained. */
+export function createCalendar({ onselect, days = JOURNAL_DAYS }) {
   const heading = h('h2', { 'aria-live': 'polite' });
   const previous = h('button', { type: 'button', class: 'icon-button', 'aria-label': '前の月', onclick: () => turn(-1) }, icon('left'));
   const next = h('button', { type: 'button', class: 'icon-button', 'aria-label': '次の月', onclick: () => turn(1) }, icon('right'));
@@ -24,12 +33,7 @@ export function createCalendar({ onselect }) {
     { class: 'card calendar-card' },
     h('div', { class: 'card-header' }, heading, h('div', { class: 'button-row' }, previous, next)),
     table,
-    h(
-      'p',
-      { class: 'legend' },
-      h('span', {}, h('i', { class: 'dot' }), '記録あり'),
-      h('span', {}, h('i', { class: 'dot dot-partial' }), '一部のみ'),
-    ),
+    h('p', { class: 'legend' }, days.legend()),
   );
 
   let state = { byDate: new Map(), today: '', latest: '', selected: '' };
@@ -62,13 +66,13 @@ export function createCalendar({ onselect }) {
           class: 'calendar-day',
           disabled: date > state.latest,
           tabindex: date === cursor ? '0' : '-1',
-          'aria-label': describe(date, day),
+          'aria-label': days.describe(date, day),
           'aria-current': date === state.today ? 'date' : null,
           dataset: { date },
           onclick: () => onselect(date),
         },
         Number(date.slice(8)),
-        day && h('i', { class: day.coverage === 'partial' ? 'dot dot-partial' : 'dot' }),
+        day && days.mark(day),
       ),
     );
   }
@@ -101,14 +105,21 @@ export function createCalendar({ onselect }) {
     render(true);
   });
 
+  /** New marks only: the month on screen stays, even if it is not the selected one. */
+  function refresh(nextState) {
+    const hadFocus = body.contains(document.activeElement);
+    state = nextState;
+    render(hadFocus);
+  }
+
   return {
     el,
+    refresh,
+    /** Shows the selected date's month. Without a selection it stays put, or starts at `initial`. */
     update(nextState) {
-      const hadFocus = body.contains(document.activeElement);
-      state = nextState;
-      cursor = state.selected;
+      cursor = nextState.selected || cursor || nextState.initial;
       month = monthOf(cursor);
-      render(hadFocus);
+      refresh(nextState);
     },
   };
 }
