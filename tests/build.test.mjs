@@ -25,7 +25,8 @@ test('the bundle is self-contained, without demo data or external resources', as
   assert.doesNotMatch(bundle, /demo-phrase|SYNTHETIC|local-d1|node:sqlite/);
   assert.doesNotMatch(bundle, /CREATE TABLE|ALTER TABLE/i);
   const external = [...bundle.matchAll(/https?:\/\/[^\s"'\\]+/g)].map(([url]) => url);
-  assert.deepEqual([...new Set(external)], ['http://www.w3.org/2000/svg']);
+  // The second one is the owner's own Access issuer, contacted only if AUTH_MODE is set.
+  assert.deepEqual([...new Set(external)].sort(), ['http://www.w3.org/2000/svg', 'https://${teamDomain}`,']);
 });
 
 test('each migration file holds one statement and is copied in order', async () => {

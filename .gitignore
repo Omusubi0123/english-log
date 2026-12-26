@@ -16,6 +16,11 @@ data/
 *.db
 english-log-export*.json
 
+# Filled-in copy of wrangler.example.jsonc
+wrangler.json
+wrangler.jsonc
+wrangler.toml
+
 # Credentials
 .env
 .env.*

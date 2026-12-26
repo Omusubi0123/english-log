@@ -1,6 +1,7 @@
 import { addDays, isValidDate, resolveTimeZone, todayInZone } from '../shared/dates.js';
 import { HttpError, LIMITS, validateDaily, validatePhrasePatch } from './validate.js';
 import { exportAll, getDaily, listDays, listPhrases, saveDaily, setPhraseStatus } from './repository.js';
+import { createAccessGuard } from './access.js';
 import { ASSETS } from './assets.generated.js';
 
 // assets.generated.js has no source file: scripts/build.mjs defines ASSETS in the bundle.
@@ -35,8 +36,9 @@ function json(body, status = 200, headers = {}) {
 }
 
 /**
- * Authentication belongs to the hosting layer. This only stops another website from
- * using the owner's browser session. Service calls carry neither header and pass.
+ * Authentication belongs to the hosting layer and, if enabled, access.js. This only stops
+ * another website from using the owner's browser session. Service calls carry neither
+ * header and pass.
  */
 function assertSameOrigin(request, env, url) {
   const refuse = () => {
@@ -208,11 +210,14 @@ function toErrorResponse(error) {
   return json({ error: body }, known.status, known.headers);
 }
 
+const authorizeAccess = createAccessGuard();
+
 export default {
   async fetch(request, env, ctx) {
     let response;
     try {
       const url = new URL(request.url);
+      await authorizeAccess(request, env ?? {}, url);
       const isApi = url.pathname === '/api' || url.pathname.startsWith('/api/');
       response = isApi ? await handleApi(request, env ?? {}, url) : handleAsset(request, url);
     } catch (error) {

@@ -12,6 +12,7 @@ const SERVER_MODULES = [
   'src/shared/dates.js',
   'src/server/validate.js',
   'src/server/repository.js',
+  'src/server/access.js',
   'src/server/index.js',
 ];
 const ASSET_FOLDERS = ['src/client', 'src/shared'];

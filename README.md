@@ -36,21 +36,102 @@ supplied by the host and is not included here.
 | --- | --- | --- | --- |
 | `DB` | D1 binding | yes | The only data store |
 | `TIME_ZONE` | variable | no | IANA zone that decides "today". Default `Asia/Singapore` |
-| `APP_ORIGIN` | variable | no | Public origin, e.g. if a proxy changes the host the Worker sees |
+| `APP_ORIGIN` | variable | with `AUTH_MODE` | Public origin, e.g. if a proxy changes the host the Worker sees. With `AUTH_MODE`, the only origin served |
+| `AUTH_MODE` | variable | no | Leave unset on Sites and locally. `cloudflare-access` turns on the token check below |
+| `ACCESS_TEAM_DOMAIN` | variable | with `AUTH_MODE` | `<team>.cloudflareaccess.com`, without `https://` |
+| `ACCESS_AUD` | variable | with `AUTH_MODE` | The Access application's audience tag, 64 hexadecimal characters |
 
 The app itself needs no secrets. If the host needs a token for unattended calls, keep it in
 the scheduler's secret store, never in this repository.
 
 ### Trust boundary
 
-The Worker has **no authentication of its own**. Anyone who can reach it can read and write
-everything, so the host must allow only the owner and the owner's service calls. A service
-call may arrive without a user header, so the Worker cannot tell it from an anonymous one.
+Without `AUTH_MODE`, the Worker has **no authentication of its own**. Anyone who can reach it
+can read and write everything, so the host must allow only the owner and the owner's service
+calls. A service call may arrive without a user header, so the Worker cannot tell it from an
+anonymous one. With `AUTH_MODE`, it also verifies the host's token; see
+[Cloudflare deployment](#cloudflare-deployment).
 
 As a second layer, writes with browser headers must be same-origin: `Sec-Fetch-Site` must be
 `same-origin`, or, if that header is absent, `Origin` must match the site or `APP_ORIGIN`.
 Requests with neither header are treated as service calls. This protects the owner's
 browser session from other websites; it does not replace access control.
+
+## Cloudflare deployment
+
+An alternative to Sites: your own Cloudflare account with Workers, D1 and Access, at
+`https://english-log.example.com`. The same build runs on both, and Sites ignores the files
+used here. The setup is meant for the free plans; check their current limits.
+
+`wrangler.example.jsonc` is the template. It disables the `workers.dev` address, preview URLs
+and stored request logs. Your filled-in copy, `wrangler.jsonc`, is ignored by Git.
+
+1. The zone `example.com` must be active in your Cloudflare account, with no existing DNS
+   record for `english-log`. Turn on **Always Use HTTPS**; the Worker refuses plain HTTP.
+2. In Zero Trust, create the Access application **before the first deployment**: type
+   self-hosted, domain `english-log.example.com`, no path, so that it covers everything.
+   - Add an **Allow** policy that includes only your own email address.
+   - For unattended calls, create a service token and add a separate policy with the action
+     **Service Auth** that includes only that token.
+   - Do not add a **Bypass** policy.
+   - Note the application's audience (AUD) tag and your team domain.
+3. Copy the template, sign in and create the database:
+
+   ```sh
+   cp wrangler.example.jsonc wrangler.jsonc
+   npx wrangler login
+   npx wrangler d1 create english-log
+   ```
+
+   If Wrangler offers to edit the configuration, decline. Replace every `REPLACE_WITH_` value
+   in `wrangler.jsonc` with the account id, database id, team domain and audience tag. These
+   are identifiers, not secrets; no credential belongs in the file.
+4. Test, create the schema and deploy. Wrangler runs `npm run build` itself.
+
+   ```sh
+   npm test
+   npx wrangler d1 migrations apply DB --remote
+   npx wrangler deploy --dry-run
+   npx wrangler deploy
+   ```
+
+5. In a private window, check that the site asks you to sign in. Then check that this does
+   not return any data:
+
+   ```sh
+   curl -i https://english-log.example.com/api/days
+   ```
+
+6. Move the data: export it on the old site's データ page and import the file on the new one.
+   Compare the totals. Keep the old site until you are satisfied; the two do not synchronise,
+   so point scheduled posts at only one of them.
+
+Service calls send the service token to Access, which replaces it with a signed token for the
+Worker. Keep both values in the scheduler's secret store:
+
+```sh
+curl --fail-with-body -X POST "https://english-log.example.com/api/daily" \
+  -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+  -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+  -H 'Content-Type: application/json' \
+  --data-binary @private/daily.json
+```
+
+### What the Worker checks
+
+Access decides who may enter. With `AUTH_MODE=cloudflare-access` the Worker also verifies,
+for every page, asset and API call, that Access really handled the request:
+
+- The address is exactly `APP_ORIGIN`.
+- `Cf-Access-Jwt-Assertion` holds an RS256 token signed by a key published at
+  `https://<ACCESS_TEAM_DOMAIN>/cdn-cgi/access/certs`, for this issuer and audience, and not
+  expired. Other identity headers and cookies are ignored.
+- No email is required, because service tokens have none. Any identity your Access policies
+  admit has full access.
+
+Keys are kept in memory for up to an hour and fetched again if a token names an unknown key,
+at most once a minute. A missing or malformed setting, an unknown `AUTH_MODE`, or
+unavailable keys refuse the request. Removing `AUTH_MODE` turns the check off, so leave it set.
 
 ## API
 
@@ -140,11 +221,13 @@ What a repeated or changed post does, all in one transaction:
 | Status | Codes |
 | --- | --- |
 | 400 | `invalid_payload`, `invalid_json`, `invalid_date`, `invalid_id` |
-| 403 | `cross_origin` |
+| 401 | `access_token_missing`, `access_token_invalid` (only with `AUTH_MODE`) |
+| 403 | `cross_origin`, `unexpected_host` (only with `AUTH_MODE`) |
 | 404 | `day_not_found`, `phrase_not_found`, `not_found` |
 | 405, 413, 415 | `method_not_allowed`, `body_too_large`, `unsupported_media_type` |
 | 409 | `write_conflict` (retry), `phrase_id_conflict` (change the id) |
 | 500, 503 | `internal_error`, `database_unavailable`, `schema_missing` |
+| 503 | `access_misconfigured`, `access_keys_unavailable` (only with `AUTH_MODE`) |
 
 Logs contain only the error code, never request content or driver messages.
 
@@ -182,7 +265,7 @@ and the browser's back button work. Without a usable date, all phrases are liste
 drizzle/       Ordered schema migrations, one statement each
 scripts/       Build, demo server, in-memory D1 stand-in
 src/shared/    Date helpers used by both sides
-src/server/    Routing, validation, D1 queries
+src/server/    Routing, validation, Access token check, D1 queries
 src/client/    HTML, CSS and ES modules: views, components, pure logic in lib/
 tests/         Node test runner suites and synthetic fixtures
 ```
