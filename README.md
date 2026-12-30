@@ -133,6 +133,196 @@ Keys are kept in memory for up to an hour and fetched again if a token names an 
 at most once a minute. A missing or malformed setting, an unknown `AUTH_MODE`, or
 unavailable keys refuse the request. Removing `AUTH_MODE` turns the check off, so leave it set.
 
+## Discord and vocabulary
+
+単語集 (`#/vocabulary`) lists English–Japanese pairs taken from the owner's posts in one Discord
+channel. It is separate from フレーズ. The same Worker reads Discord over REST from a cron
+trigger, so no other machine is needed. This applies to direct Cloudflare deployments only.
+
+Two parts work independently:
+
+- **Import and daily report:** the cron trigger reads one study channel over REST.
+- **Replies:** one SQLite-backed Durable Object keeps a Gateway connection and answers messages
+  directed at the bot in any channel or thread of the configured server.
+
+### What gets imported
+
+One entry per line. A pair is split at a single colon (`:` or `：`), in either order:
+
+```
+- rationale：根拠
+- look into：〜を調査する
+- これは当然だ：This is natural.
+- 互いに足を引っ張り合う：hold each other back
+```
+
+- Inline Markdown emphasis is removed.
+- Wrong examples (`× …`, `❌ …`, `NG: …`, struck-through text) and supplements (`※`, `補足：`,
+  `例：`) are kept only as notes on the entry, or the entry above; never as vocabulary. A note with
+  no entry above it is dropped and counted as skipped.
+- Japanese annotations such as `permit（動詞）` move to the note.
+- A line in one language, or one that cannot be split safely (several colons, two English sides),
+  is kept unchanged with the other side empty, to be translated.
+- A line with indented list items below it is their heading and is not registered; each item is.
+- A line without a list marker is accepted only if it is short (at most 12 English words or 60
+  Japanese characters a side), has no more than one sentence and is not a label. Short ordinary
+  chatter can therefore be picked up.
+- Lines with links or mention markup, headings, quotes, tables and code blocks are not registered.
+
+Only the owner's posts are read; whole messages are not stored. An entry is dated by when it was
+first posted, in `TIME_ZONE`. Repeating or re-importing it changes nothing. Edits and deletions
+made after a message was imported are not picked up.
+
+### Missing translations
+
+With `DISCORD_VOCAB_AI_ENABLED` set to `true` (if unset, `DISCORD_AI_ENABLED` decides) and the
+`AI` binding, each cron run or manual sync fills at most 5 entries using
+`@cf/zai-org/glm-4.7-flash`, at most 40 calls of 1,000 output tokens a UTC day. Invalid or missing
+answers are retried later; valid ones in the same batch are kept. The model receives only each term and its
+note. Filled sides are marked **AI補足**; remarks with no honest translation get an **AI用法メモ**
+instead. The source side is never changed. There is no other provider. The call cap is meant to
+stay inside the free Workers AI allocation, but that allocation is shared by the account and is not
+checked here; confirm current figures. On a paid plan, excess usage is billed.
+
+The daily report waits while translations are progressing. If AI is off, the daily limit is used
+up or entries have failed three times, it is sent with the number still missing.
+
+### Direction looked up, and practice
+
+The left side of a pair is the word that was looked up, so `rationale：根拠` is 英→日 and
+`根拠：rationale` is 日→英. A one-language line counts as that language; a pair seen both ways is
+両方; anything unclear is 未確認. Cards ask in this direction by default (two cards for 両方, 日→英
+for 未確認), or in one fixed direction.
+
+### Rereading after the parser change
+
+Apply all migrations (through `0015`) before deploying this version. Then send
+`{"reparse": true}` to `/api/discord/sync` once. The cron trigger continues it page by page until
+`vocabulary.reparsing` is `false` in the status. Later requests do not restart it. Nothing is
+deleted: existing rows gain only a missing note or direction, and a row the old parser made from a
+heading line is hidden. Text, translations and "known" checks are kept, even if the new parser
+would read the line differently. Rows whose message no longer exists stay 未確認. A translated
+one-language entry and a later explicit pair are separate rows.
+
+### How the import runs
+
+Each cron run reads at most one page of 50 messages, newest first, going back.
+
+- **First import:** continues to the start of the channel, without any report.
+- **Daily:** after 22:00 in `TIME_ZONE`, it reads back to where the previous import ended, then
+  posts counts and a link to the report channel. No report is sent for an unfinished import.
+  After an outage it continues from where it stopped.
+
+A report that Discord accepted but the Worker could not record may, rarely, be posted twice.
+
+### How replies work
+
+| Message (from any member, not a bot) | Response |
+| --- | --- |
+| Mentions the bot in its text | A reply in the same channel or thread |
+| Mention only, no text | A greeting |
+| Reply to the bot without a mention in its text | A 🐢 reaction |
+
+Forwards, hand-typed `>` quotes, role mentions, `@everyone` and direct messages get no response.
+Messages sent while disconnected are answered only if Discord replays them on resume.
+
+With AI on, only the text of that one message is sent to the model: no history, stored data or
+tools. The model is `@cf/meta/llama-3.1-8b-instruct-fast` (or `@cf/zai-org/glm-4.7-flash`; other
+values fall back to the first), with at most 300 output tokens and 20 calls per UTC day. Beyond
+that, or with AI off, the bot says it received the message but cannot answer.
+
+### Free allowances
+
+An open Gateway connection keeps the Durable Object running all day, about 11,000 GB-s at 128 MB.
+The Workers Free daily duration allowance (13,000 GB-s at the time of writing) is **shared by
+every Durable Object in the account**, so little is left for others. The Workers AI free
+allocation is shared by the whole account too. This project checks neither; confirm the current
+figures before deploying. On the Free plan usage stops at the limit, which would stop replies;
+**on a paid plan, excess usage is billed.** The 20-call cap limits only this bot.
+
+### Setup
+
+1. In the Discord developer portal, under **Bot**, turn on **Message Content Intent**.
+2. Give the bot **View Channel** and **Read Message History** in the study channel; **View
+   Channel** and **Send Messages** in the report channel; and wherever it should respond, **View
+   Channel**, **Send Messages**, **Send Messages in Threads**, **Read Message History** and **Add
+   Reactions**.
+3. In `wrangler.jsonc`, copy the `vars`, `triggers`, `durable_objects`, `migrations` and `ai`
+   entries from `wrangler.example.jsonc` and fill in the ids (Discord's developer mode:
+   right-click, Copy ID). Leave `DISCORD_GATEWAY_ENABLED` as `false` for now.
+4. Deploy, then add the token as a secret. Never put it in a file.
+
+   ```sh
+   npm test
+   npx wrangler d1 migrations apply DB --remote
+   npx wrangler deploy
+   npx wrangler secret put DISCORD_BOT_TOKEN
+   ```
+
+5. Optionally answer an older mention in the casual channel (below), **before** the next step.
+6. Set `DISCORD_GATEWAY_ENABLED` to `true`, deploy again and check the status.
+
+Stop any other program that answers for the same bot, or mentions get two answers.
+
+```sh
+curl --fail-with-body "https://english-log.example.com/api/discord/status" \
+  -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+  -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"
+```
+
+It reports `vocabulary.backfillComplete`, `total` and `skippedLines`, `lastReportDate` and
+`gateway`. Only `"status": "ready"` with `"connected": true` means the connection is live.
+`halted` means Discord refused the token or intents: fix the cause, then deploy with a new
+`DISCORD_GATEWAY_REVISION` value. Asking for the status never starts a connection.
+
+To drive the import by hand, call the sync endpoint. One call reads at most one page, and it never
+posts the daily report.
+
+```sh
+curl --fail-with-body -X POST "https://english-log.example.com/api/discord/sync" \
+  -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+  -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+  -H 'Content-Type: application/json' \
+  --data '{}'
+```
+
+`POST /api/discord/gateway/start`, with the same headers and no body, starts the Gateway now
+instead of waiting for the cron trigger.
+
+`--data '{"messageId":"<id>"}'` also answers that one mention of the bot by the owner in the casual
+channel. Do not use it for a message the Gateway has already answered. `status` is `ok`, `error`
+(see `errors`), `busy` (try again in a minute), `rate_limited` or `disabled`.
+
+| Name | Kind | Meaning |
+| --- | --- | --- |
+| `DISCORD_BOT_TOKEN` | secret | Without it nothing contacts Discord |
+| `DISCORD_GUILD_ID` | variable | The only server that is served |
+| `DISCORD_INFO_CHANNEL_ID` | variable | Study notes to import |
+| `DISCORD_REPORT_CHANNEL_ID` | variable | Where the daily summary is posted |
+| `DISCORD_MENTION_CHANNEL_ID` | variable | Casual channel, for named or polled replies |
+| `DISCORD_OWNER_ID` | variable | The only author whose posts are imported |
+| `DISCORD_BOT_ID` | variable | Optional; asked from Discord if unset |
+| `DISCORD_GATEWAY_ENABLED` | variable | `true` connects the Gateway. Default off |
+| `DISCORD_GATEWAY_REVISION` | variable | Change to retry after `halted` |
+| `DISCORD_MENTIONS_ENABLED` | variable | Polled replies, see below. Default on; `false` in the template |
+| `DISCORD_AI_ENABLED` | variable | `true` allows AI replies. Default off |
+| `DISCORD_AI_MODEL` | variable | See above |
+| `DISCORD_AI_DAILY_LIMIT` | variable | Gateway calls a day, at most 20 |
+| `DISCORD_GATEWAY` | Durable Object binding | Needed for the Gateway |
+| `AI` | Workers AI binding | Needed only for AI replies |
+
+The import needs every channel and owner id; a missing or malformed one stops it
+(`discord_misconfigured`). The Gateway needs only the token and server id.
+
+**Polled replies** are the older alternative without the Gateway. Unless
+`DISCORD_MENTIONS_ENABLED` is `false`, the cron run answers only the owner's mentions, in the three
+configured channels, starting with the last 24 hours of the casual channel. This is ignored while
+the Gateway is enabled. Polled and named replies count their 20 AI calls a day separately from the
+Gateway's.
+
+The vocabulary is included in `/api/export`, but the データ page does not import it. To rebuild
+it, import from Discord into an empty database.
+
 ## API
 
 Requests and responses are JSON. Writes need `Content-Type: application/json`.
@@ -210,6 +400,10 @@ What a repeated or changed post does, all in one transaction:
 | `GET /api/days` | `{ timeZone, today, days }` with counts per category, without sentences |
 | `GET /api/phrases` | `{ phrases }`, newest first |
 | `PATCH /api/phrases/:id` | Body `{ "status": "new" \| "learned" \| "later" }`, returns `{ phrase }` |
+| `GET /api/vocabulary` | `{ vocabulary }`, newest post date first |
+| `PATCH /api/vocabulary/:id` | Body `{ "learned": true \| false }`, returns `{ entry }` |
+| `POST /api/discord/sync` | One bounded Discord run; see [Discord and vocabulary](#discord-and-vocabulary) |
+| `GET /api/discord/status` | Import, report and Gateway state, without identifiers |
 | `GET /api/export` | Full backup as a download. The データ page can import it, including statuses |
 
 ### Errors

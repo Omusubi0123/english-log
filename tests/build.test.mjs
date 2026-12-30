@@ -26,7 +26,23 @@ test('the bundle is self-contained, without demo data or external resources', as
   assert.doesNotMatch(bundle, /CREATE TABLE|ALTER TABLE/i);
   const external = [...bundle.matchAll(/https?:\/\/[^\s"'\\]+/g)].map(([url]) => url);
   // The second one is the owner's own Access issuer, contacted only if AUTH_MODE is set.
-  assert.deepEqual([...new Set(external)].sort(), ['http://www.w3.org/2000/svg', 'https://${teamDomain}`,']);
+  // The third is the only Discord REST base URL, used only if a bot token is configured.
+  // The last two address the Durable Object through its binding; nothing leaves for them.
+  assert.deepEqual(
+    [...new Set(external)].sort(),
+    [
+      'http://www.w3.org/2000/svg',
+      'https://${teamDomain}`,',
+      'https://discord.com/api/v10',
+      'https://internal/start',
+      'https://internal/state',
+    ],
+  );
+});
+
+test('the bundle exports the Worker and the Durable Object class once', async () => {
+  const exports = await import('../dist/server/index.js');
+  assert.deepEqual(Object.keys(exports).sort(), ['DiscordGateway', 'default']);
 });
 
 test('each migration file holds one statement and is copied in order', async () => {

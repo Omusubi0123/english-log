@@ -1,0 +1,1 @@
+ALTER TABLE vocabulary ADD COLUMN learned INTEGER NOT NULL DEFAULT 0 CHECK (learned IN (0,1));

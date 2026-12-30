@@ -1,0 +1,353 @@
+/* Word book. Loaded after styles.css, whose colours and controls it builds on. */
+
+.vx {
+  --purple: #bc8cff;
+}
+
+.vx-blue {
+  --accent: var(--blue);
+}
+
+.vx-green {
+  --accent: var(--green);
+}
+
+.vx-purple {
+  --accent: var(--purple);
+}
+
+.vx-accent-0 {
+  --accent: var(--blue);
+}
+
+.vx-accent-1 {
+  --accent: var(--purple);
+}
+
+.vx-accent-2 {
+  --accent: #39c5cf;
+}
+
+/* Summary */
+
+.vx-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vx-tile {
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: 8px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), var(--surface) 70%);
+}
+
+.vx-tile dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vx-tile strong {
+  margin-right: 3px;
+  color: var(--accent);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vx-tile dd span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vx-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vx-progress-bar {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--raised);
+}
+
+.vx-progress-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--blue), var(--purple), var(--green));
+}
+
+.vx-heatmap .heatmap .heat {
+  min-width: 13px;
+  height: 13px;
+}
+
+.vx-filter-row {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+/* Grid of words */
+
+.vx-results {
+  min-width: 0;
+  scroll-margin-top: 12px;
+}
+
+.vx-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vx-grid:focus {
+  outline: none;
+}
+
+.vx-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 10px;
+  border-left: 3px solid var(--accent);
+}
+
+.vx-card.is-known {
+  border-color: #2ea043;
+  background: linear-gradient(160deg, #12261e, var(--surface) 65%);
+}
+
+.vx-english {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.vx-japanese {
+  color: #c3ccd5;
+}
+
+.vx-pending {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vx .vx-ai {
+  margin-right: 6px;
+  margin-left: 6px;
+  border-color: #6e4ca6;
+  background: #211a33;
+  color: #d2a8ff;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 16px;
+  vertical-align: middle;
+}
+
+.vx-note {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: pre-line;
+}
+
+.vx-note-label {
+  margin-right: 6px;
+  color: var(--accent, var(--blue));
+  font-weight: 600;
+}
+
+.vx .vx-usage .vx-ai {
+  margin-left: 0;
+}
+
+.vx-source {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.vx-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.vx-date {
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 20px;
+}
+
+.vx-date:hover {
+  border-color: var(--accent);
+}
+
+/* Page arrows stay in reach at the bottom of the window while the grid is in view. */
+.vx-pager {
+  position: sticky;
+  z-index: 5;
+  bottom: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+}
+
+.vx-pager .vx-arrow:first-child {
+  justify-self: start;
+}
+
+.vx-pager .vx-arrow:last-child {
+  justify-self: end;
+}
+
+.button.vx-arrow {
+  min-width: 112px;
+  min-height: 48px;
+  border-color: #234876;
+  background: #121d2f;
+  color: #a5d6ff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.button.vx-arrow:disabled {
+  border-color: var(--border);
+  background: var(--surface);
+  color: #6e7681;
+}
+
+.vx-arrow .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.vx-page-position {
+  display: grid;
+  justify-items: center;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.vx-page-position span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Flashcards */
+
+.vx-card-position {
+  margin-top: 14px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.vx-flashcard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 300px;
+  margin: 8px 0 12px;
+  padding: 18px 24px 24px;
+  border: 2px solid var(--blue);
+  border-radius: 14px;
+  background: linear-gradient(150deg, #14233c, var(--surface) 60%, #1d1830);
+  text-align: center;
+}
+
+.vx-flashcard.is-back {
+  border-color: var(--green);
+  background: linear-gradient(150deg, #12301f, var(--surface) 60%, #14233c);
+}
+
+.vx-flashcard.is-flipping {
+  animation: vx-flip 0.25s ease-out;
+}
+
+@keyframes vx-flip {
+  from {
+    transform: perspective(900px) rotateX(-70deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vx-flashcard.is-flipping {
+    animation: none;
+  }
+}
+
+.vx-face-label,
+.vx-face-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vx-face-text {
+  margin: auto 0;
+  padding: 20px 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+.vx-face-notes {
+  display: block;
+  width: 100%;
+}
+
+@media (max-width: 780px) {
+  .vx-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vx-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Above the fixed tab bar. */
+  .vx-pager {
+    bottom: calc(62px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .button.vx-arrow {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .vx-practice .practice-controls > .vx-arrow {
+    width: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .vx-progress-bar i {
+    forced-color-adjust: none;
+  }
+}

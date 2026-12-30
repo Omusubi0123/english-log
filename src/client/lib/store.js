@@ -12,6 +12,7 @@ const MESSAGES = {
   write_conflict: '同時に別の更新がありました。もう一度お試しください。',
   phrase_id_conflict: 'フレーズのidが、別のフレーズですでに使われています。',
   phrase_not_found: 'このフレーズは見つかりませんでした。再読み込みしてください。',
+  vocabulary_not_found: 'この単語は見つかりませんでした。再読み込みしてください。',
   day_not_found: 'この日の記録はありません。',
 };
 
@@ -52,6 +53,7 @@ export const store = {
   timeZone: '',
   loadedAt: 0,
   phrases: null,
+  vocabulary: null,
 };
 
 let details = new Map();
@@ -65,6 +67,7 @@ export async function loadDays() {
   const { days, today, timeZone } = await request('/api/days');
   details = new Map();
   store.phrases = null;
+  store.vocabulary = null;
   Object.assign(store, { days, today, timeZone, loadedAt: Date.now() });
   store.byDate = new Map(days.map((day) => [day.date, day]));
 }
@@ -82,6 +85,11 @@ export async function loadDaily(date) {
 export async function loadPhrases() {
   if (!store.phrases) store.phrases = (await request('/api/phrases')).phrases;
   return store.phrases;
+}
+
+export async function loadVocabulary() {
+  if (!store.vocabulary) store.vocabulary = (await request('/api/vocabulary')).vocabulary;
+  return store.vocabulary;
 }
 
 export async function savePhraseStatus(id, status) {

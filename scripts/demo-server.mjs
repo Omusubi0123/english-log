@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import worker from '../dist/server/index.js';
 import { DEFAULT_TIME_ZONE, todayInZone } from '../src/shared/dates.js';
+import { vocabularyEntries, vocabularyInsert } from '../src/server/vocabulary.js';
 import { createDemoDays, DEMO_STATUSES } from '../tests/fixtures/demo-data.mjs';
 import { ROOT } from './build.mjs';
 import { LocalD1 } from './local-d1.mjs';
@@ -32,6 +33,13 @@ async function call(method, pathname, body) {
 if (!process.argv.includes('--empty')) {
   for (const day of createDemoDays(todayInZone(DEFAULT_TIME_ZONE))) await call('POST', '/api/daily', day);
   for (const [id, status] of DEMO_STATUSES) await call('PATCH', `/api/phrases/${id}`, { status });
+
+  const notes = ['- rationale：根拠\n- look into：〜を調査する', '- これは当然だ：This is natural.', '- 互いに足を引っ張り合う：hold each other back'];
+  const entries = notes.flatMap((content, index) => {
+    const message = { id: String(index + 1), content, timestamp: new Date(Date.now() - index * 86400000).toISOString() };
+    return vocabularyEntries(message, 'demo', DEFAULT_TIME_ZONE).entries;
+  });
+  await vocabularyInsert(env.DB, entries, new Date().toISOString()).run();
 }
 
 const server = createServer(async (incoming, outgoing) => {

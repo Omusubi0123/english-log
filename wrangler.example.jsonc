@@ -33,8 +33,35 @@
     "ACCESS_TEAM_DOMAIN": "REPLACE_WITH_TEAM_NAME.cloudflareaccess.com",
     "ACCESS_AUD": "REPLACE_WITH_APPLICATION_AUDIENCE_TAG",
     "APP_ORIGIN": "https://english-log.example.com",
-    "TIME_ZONE": "Asia/Singapore"
+    "TIME_ZONE": "Asia/Singapore",
+
+    // Discord (optional). Identifiers only; the token is the secret DISCORD_BOT_TOKEN, set with
+    // "npx wrangler secret put". Without the secret nothing contacts Discord.
+    "DISCORD_GUILD_ID": "REPLACE_WITH_SERVER_ID",
+    "DISCORD_INFO_CHANNEL_ID": "REPLACE_WITH_INFO_CHANNEL_ID",
+    "DISCORD_REPORT_CHANNEL_ID": "REPLACE_WITH_REPORT_CHANNEL_ID",
+    "DISCORD_MENTION_CHANNEL_ID": "REPLACE_WITH_RANDOM_CHANNEL_ID",
+    "DISCORD_OWNER_ID": "REPLACE_WITH_YOUR_USER_ID",
+    // Mentions are answered by the Gateway connection, so polled replies stay off.
+    "DISCORD_MENTIONS_ENABLED": "false",
+    // "true" connects the bot to the Gateway. See README.md before turning it on.
+    "DISCORD_GATEWAY_ENABLED": "false",
+    "DISCORD_AI_ENABLED": "false",
+    "DISCORD_AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
+    "DISCORD_AI_DAILY_LIMIT": "20",
+    // "true" fills missing vocabulary translations with Workers AI (needs the "ai" binding).
+    "DISCORD_VOCAB_AI_ENABLED": "false"
   },
+
+  // Every minute: Gateway health check, backfill and, after 22:00 Asia/Singapore, the daily import.
+  "triggers": { "crons": ["* * * * *"] },
+
+  // Exactly one object, "discord-gateway", holds the Gateway connection. It has no public route.
+  "durable_objects": { "bindings": [{ "name": "DISCORD_GATEWAY", "class_name": "DiscordGateway" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DiscordGateway"] }],
+
+  // Used only when DISCORD_AI_ENABLED or DISCORD_VOCAB_AI_ENABLED is "true".
+  "ai": { "binding": "AI" },
 
   // Stored request logs could contain private URLs and headers.
   "observability": { "enabled": false },

@@ -6,12 +6,14 @@ import { createData } from './views/data.js';
 import { createJournal } from './views/journal.js';
 import { createPhrases } from './views/phrases.js';
 import { createStats } from './views/stats.js';
+import { createVocabulary } from './views/vocabulary-enhanced.js';
 
 const STALE_AFTER_MS = 10 * 60 * 1000;
 const ROUTES = {
   journal: { label: '日誌', create: createJournal },
   stats: { label: '統計', create: createStats },
   phrases: { label: 'フレーズ', create: createPhrases },
+  vocabulary: { label: '単語集', create: createVocabulary },
   data: { label: 'データ', create: createData },
 };
 

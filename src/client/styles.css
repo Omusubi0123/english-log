@@ -1485,6 +1485,33 @@ main {
   margin-right: 5px;
 }
 
+/* Vocabulary */
+
+.vocabulary-list li {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+  padding: 10px 16px;
+}
+
+.vocabulary-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.vocabulary-list .badge {
+  margin-left: 6px;
+}
+
+.vocabulary-note {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vocabulary-pending {
+  color: var(--muted);
+}
+
 /* Data */
 
 .import-input {
@@ -1615,7 +1642,7 @@ main {
     right: 0;
     bottom: 0;
     left: 0;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 0;
     padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--border);
@@ -1721,7 +1748,8 @@ main {
     grid-column: 2 / -1;
   }
 
-  .mini-phrases li {
+  .mini-phrases li,
+  .vocabulary-list li {
     grid-template-columns: minmax(0, 1fr);
   }
 

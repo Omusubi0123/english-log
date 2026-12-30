@@ -2,6 +2,10 @@ import { addDays, isValidDate, resolveTimeZone, todayInZone } from '../shared/da
 import { HttpError, LIMITS, validateDaily, validatePhrasePatch } from './validate.js';
 import { exportAll, getDaily, listDays, listPhrases, saveDaily, setPhraseStatus } from './repository.js';
 import { createAccessGuard } from './access.js';
+import { listVocabulary } from './vocabulary.js';
+import { setVocabularyLearned, validateVocabularyLearnedPatch } from './vocabulary-learning.js';
+import { discordStatus, runDiscord, validateDiscordSync } from './discord.js';
+import { gatewayEnabled, gatewayStub } from './discord-gateway.js';
 import { ASSETS } from './assets.generated.js';
 
 // assets.generated.js has no source file: scripts/build.mjs defines ASSETS in the bundle.
@@ -96,12 +100,32 @@ function allowMethods(request, ...methods) {
   });
 }
 
+/** Only "start" connects; asking for the state never does. No identifiers are passed on. */
+async function gatewayHealth(env, { start = false } = {}) {
+  if (!gatewayEnabled(env)) return { enabled: false };
+  try {
+    const response = await gatewayStub(env).fetch(start ? 'https://internal/start' : 'https://internal/state');
+    const { status, connected, haltReason, lastAckAt, retryAt, aiCallsToday } = await response.json();
+    return { enabled: true, status, connected, haltReason, lastAckAt, retryAt, aiCallsToday };
+  } catch {
+    return { enabled: true, status: 'unavailable', connected: false };
+  }
+}
+
+// Discord endpoints exist only where the Worker verifies the owner itself.
+function requireOwnerCheck(env) {
+  if (env.AUTH_MODE === undefined) {
+    throw new HttpError(503, 'discord_requires_access', 'Discord endpoints need AUTH_MODE to be set.');
+  }
+}
+
 async function handleApi(request, env, url) {
   const db = env.DB;
   const timeZone = resolveTimeZone(env.TIME_ZONE);
   const today = todayInZone(timeZone);
   const path = url.pathname;
   const phraseMatch = /^\/api\/phrases\/([^/]+)$/.exec(path);
+  const vocabularyMatch = /^\/api\/vocabulary\/([^/]+)$/.exec(path);
   const requireDb = () => {
     if (!db) throw new HttpError(503, 'database_unavailable', 'The D1 binding "DB" is not configured.');
   };
@@ -155,10 +179,60 @@ async function handleApi(request, env, url) {
     return json({ phrase });
   }
 
+  if (path === '/api/vocabulary') {
+    allowMethods(request, 'GET');
+    requireDb();
+    return json({ vocabulary: await listVocabulary(db) });
+  }
+
+  if (vocabularyMatch) {
+    allowMethods(request, 'PATCH');
+    assertSameOrigin(request, env, url);
+    let id;
+    try {
+      id = decodeURIComponent(vocabularyMatch[1]);
+    } catch {
+      throw new HttpError(400, 'invalid_id', 'The vocabulary id is not correctly encoded.');
+    }
+    const learned = validateVocabularyLearnedPatch(await readJson(request));
+    requireDb();
+    const entry = await setVocabularyLearned(db, id, learned);
+    if (!entry) throw new HttpError(404, 'vocabulary_not_found', 'No word exists with this id.');
+    return json({ entry });
+  }
+
+  if (path === '/api/discord/sync') {
+    allowMethods(request, 'POST');
+    requireOwnerCheck(env);
+    assertSameOrigin(request, env, url);
+    const options = validateDiscordSync(await readJson(request));
+    requireDb();
+    const result = await runDiscord(env, { ...options, manual: true });
+    return json({ ok: result.status === 'ok', ...result });
+  }
+
+  if (path === '/api/discord/gateway/start') {
+    allowMethods(request, 'POST');
+    requireOwnerCheck(env);
+    assertSameOrigin(request, env, url);
+    if (!gatewayEnabled(env)) {
+      throw new HttpError(503, 'gateway_not_configured', 'The Gateway is off or not fully configured.');
+    }
+    const gateway = await gatewayHealth(env, { start: true });
+    return json({ ok: gateway.status !== 'unavailable', gateway });
+  }
+
+  if (path === '/api/discord/status') {
+    allowMethods(request, 'GET');
+    requireOwnerCheck(env);
+    requireDb();
+    return json({ ...(await discordStatus(env)), gateway: await gatewayHealth(env) });
+  }
+
   if (path === '/api/export') {
     allowMethods(request, 'GET');
     requireDb();
-    const data = await exportAll(db);
+    const data = { ...(await exportAll(db)), vocabulary: await listVocabulary(db) };
     return json(
       { format: 'english-log-export', version: 1, exportedAt: new Date().toISOString(), timeZone, ...data },
       200,
@@ -225,5 +299,19 @@ export default {
     }
     if (request.method !== 'HEAD') return response;
     return new Response(null, { status: response.status, headers: response.headers });
+  },
+
+  // Codes only: never message text, identifiers or the token. The two tasks fail separately.
+  async scheduled(controller, env, ctx) {
+    const logFailure = (task) => (error) =>
+      console.error(`english-log ${task}: ${error instanceof HttpError ? error.code : 'internal_error'}`);
+    const startGateway = async () => {
+      if (gatewayEnabled(env)) await gatewayStub(env).fetch('https://internal/start');
+    };
+    const importPosts = async () => {
+      const result = await runDiscord(env);
+      if (result.errors?.length) console.error(`english-log discord: ${result.errors.join(' ')}`);
+    };
+    await Promise.all([startGateway().catch(logFailure('gateway')), importPosts().catch(logFailure('discord'))]);
   },
 };
