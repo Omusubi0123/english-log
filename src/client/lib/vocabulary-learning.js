@@ -45,11 +45,6 @@ export function wordsByDate(entries) {
   return counts;
 }
 
-/** One of three colours, the same for every word of a date. */
-export function accentOf(date) {
-  return Math.abs(daysBetween('2000-01-01', date)) % 3;
-}
-
 /**
  * A year of weeks (Sunday first) ending today, or at the newest word if that is later.
  * Days outside the range are null.

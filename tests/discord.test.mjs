@@ -560,7 +560,8 @@ test('the vocabulary page renders stored text as text and narrows as you search'
     const view = createVocabulary({ notify() {} });
     view.update();
     await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.match(view.el.textContent, /<img src=x>画像.*調べた向き: 日→英.*rationale根拠.*調べた向き: 英→日/);
+    assert.match(view.el.textContent, /<img src=x> 画像.*rationale 根拠/);
+    assert.doesNotMatch(view.el.textContent, /調べた向き/);
     assert.ok(all(view.el).every((node) => node.tag !== 'img'));
     const search = all(view.el).find((node) => node.tag === 'input');
     search.listeners.input({ target: { value: '根拠' } });

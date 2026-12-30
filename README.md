@@ -571,8 +571,9 @@ repository, check `git status` before pushing.
   nothing was reviewed. **Category share** = corrections in a category / all corrections.
 - **7 / 30 days** include today. **Heatmap levels** are quartiles of days with words.
 - **フレーズ** has 一覧, カレンダー and 練習. A phrase belongs to the date first recorded.
-- **単語集** lists words in compact rows with search, date heatmap and filters, and flashcards
-  in the looked-up direction or a fixed one.
+- **単語集** lists words as slim dictionary lines (notes open on demand) with search, date heatmap
+  and filters. 英語メイン / 日本語メイン picks which language leads a line. Flashcards ask in the
+  looked-up direction or a fixed one.
 
 | Where | Keys |
 | --- | --- |

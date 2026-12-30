@@ -3,7 +3,6 @@ import { h, icon, keepFocus, srOnly } from '../lib/dom.js';
 import { formatDate, formatNumber, formatPercent, WEEKDAYS } from '../lib/format.js';
 import { loadVocabulary, store } from '../lib/store.js';
 import {
-  accentOf,
   buildWordHeatmap,
   cardDirection,
   cardEntryId,
@@ -26,6 +25,10 @@ import {
 
 const NO_FILTER = { query: '', date: '', status: '' };
 
+// Which language leads each list row. Not a filter and not the practice direction;
+// kept while the page stays open, across view modes and visits.
+let primaryLanguage = 'english';
+
 export function createVocabulary(context) {
   let mode = 'list';
   let filter = { ...NO_FILTER };
@@ -38,6 +41,7 @@ export function createVocabulary(context) {
   let heatCursor = '';
   let needsHeatScroll = true;
   const saving = new Set();
+  const openNotes = new Set();
 
   const modeSwitch = h('div', {});
   const summary = h('div', {});
@@ -45,7 +49,8 @@ export function createVocabulary(context) {
   const toolbar = h('div', { class: 'toolbar' });
   const statusSwitch = h('div', {});
   const count = h('span', { class: 'count', role: 'status' });
-  const filterRow = h('div', { class: 'filter-row vx-filter-row' }, toolbar, statusSwitch, count);
+  const languageSwitch = h('div', { class: 'vx-language' });
+  const filterRow = h('div', { class: 'filter-row vx-filter-row' }, toolbar, statusSwitch, count, languageSwitch);
   const body = h('div', { class: 'vx-results' });
   const announcer = h('p', { class: 'sr-only', 'aria-live': 'polite' });
   const el = h(
@@ -94,6 +99,7 @@ export function createVocabulary(context) {
             mode = value;
             deck = null;
             renderModeSwitch();
+            renderLanguageSwitch();
             if (isReady && store.vocabulary) renderBody();
           },
         }),
@@ -154,6 +160,25 @@ export function createVocabulary(context) {
           value: filter.status,
           options: [['', 'すべて'], ['unlearned', '未習得'], ['known', '覚えた']],
           onchange: (status) => applyFilter({ status }),
+        }),
+      ),
+    );
+  }
+
+  /** Only the list has a leading language; the cards have their own direction. */
+  function renderLanguageSwitch() {
+    languageSwitch.hidden = mode !== 'list';
+    keepFocus(languageSwitch, () =>
+      languageSwitch.replaceChildren(
+        segmented({
+          label: '一覧の表示言語',
+          value: primaryLanguage,
+          options: [['english', '英語メイン'], ['japanese', '日本語メイン']],
+          onchange: (value) => {
+            primaryLanguage = value;
+            renderLanguageSwitch();
+            if (isReady && store.vocabulary) renderBody();
+          },
         }),
       ),
     );
@@ -312,19 +337,6 @@ export function createVocabulary(context) {
 
   const aiBadge = (text) => h('span', { class: 'badge vx-ai', lang: 'ja' }, text);
 
-  /** An empty side is waiting for a translation, unless a usage note stands in for it. */
-  function side(entry, name, className, lang) {
-    if (!entry[name]) {
-      return !entry.usageNote && h('p', { class: 'vx-pending' }, '訳の補完待ち（原文のみ）');
-    }
-    return h(
-      'p',
-      { class: className, lang },
-      entry[name],
-      entry.translationGenerated === name && aiBadge('AI補足'),
-    );
-  }
-
   function notes(entry, tag = 'p') {
     return [
       entry.note && h(tag, { class: 'vx-note' }, h('span', { class: 'vx-note-label' }, 'メモ'), entry.note),
@@ -332,12 +344,15 @@ export function createVocabulary(context) {
     ];
   }
 
-  function knownButton(entry, { target = !entry.learned, label = '覚えた', kind = 'learned', shortcut = '' } = {}) {
+  /** `word` makes the icon-only check of a list row, named after that word. */
+  function knownButton(entry, { target = !entry.learned, label = '覚えた', kind = 'learned', shortcut = '', word = '' } = {}) {
     return h(
       'button',
       {
         type: 'button',
-        class: `button status-button status-${kind}`,
+        class: word ? 'vx-check' : `button status-button status-${kind}`,
+        'aria-label': word ? `覚えた: ${word}` : null,
+        title: word ? '覚えた' : null,
         // "Again" is an action, not a state: every new word would otherwise look chosen.
         'aria-pressed': kind === 'learned' ? String(Boolean(entry.learned)) : null,
         'aria-disabled': saving.has(entry.id) ? 'true' : null,
@@ -345,7 +360,7 @@ export function createVocabulary(context) {
         onclick: () => setLearned(entry.id, target),
       },
       icon(kind === 'learned' ? 'check' : 'later'),
-      label,
+      !word && label,
       shortcut && h('kbd', { 'aria-hidden': 'true' }, shortcut),
     );
   }
@@ -371,33 +386,55 @@ export function createVocabulary(context) {
     renderBody();
   }
 
-  /** One slim row: the words, notes and date on the left, the check on the right. */
+  function rowText(entry, name, isPrimary) {
+    if (!entry[name]) {
+      return h('span', { class: 'vx-pending' }, entry.usageNote ? '用法メモ参照' : '訳の補完待ち（原文のみ）');
+    }
+    return h(
+      'span',
+      { class: isPrimary ? 'vx-primary' : 'vx-secondary', lang: name === 'english' ? 'en' : 'ja' },
+      entry[name],
+      entry.translationGenerated === name && aiBadge('AI補足'),
+    );
+  }
+
+  function toggleNotes(id) {
+    if (!openNotes.delete(id)) openNotes.add(id);
+    renderBody();
+  }
+
+  /** One dictionary line: both languages, then small controls for notes and the check. */
   function wordRow(entry) {
+    const names = primaryLanguage === 'english' ? ['english', 'japanese'] : ['japanese', 'english'];
+    const word = entry[names[0]] || entry[names[1]];
+    const hasNotes = Boolean(entry.note || entry.usageNote);
+    const isOpen = hasNotes && openNotes.has(entry.id);
+    const panelId = `vx-notes-${entry.id}`;
     return h(
       'li',
-      { class: `card vx-card vx-accent-${accentOf(entry.date)}${entry.learned ? ' is-known' : ''}` },
+      { class: `vx-row${entry.learned ? ' is-known' : ''}` },
       h(
-        'div',
-        { class: 'vx-card-main' },
-        h('div', { class: 'vx-pair' }, side(entry, 'english', 'vx-english', 'en'), side(entry, 'japanese', 'vx-japanese', 'ja')),
-        notes(entry),
-        h(
-          'div',
-          { class: 'vx-meta' },
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'vx-date',
-              title: 'この日の単語に絞り込む',
-              onclick: () => applyOutsideFilter({ date: entry.date }),
-            },
-            formatDate(entry.date),
-          ),
-          h('span', { class: 'vx-source', title: '調べた向き' }, srOnly('調べた向き: '), sourceLabel(entry)),
-        ),
+        'p',
+        { class: 'vx-pair' },
+        names.map((name, index) => [index > 0 && ' ', rowText(entry, name, index === 0)]),
       ),
-      knownButton(entry),
+      hasNotes &&
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'vx-notes-toggle',
+            'aria-expanded': String(isOpen),
+            'aria-controls': panelId,
+            'aria-label': `メモ: ${word}`,
+            title: 'メモ',
+            'data-focus-key': `notes:${entry.id}`,
+            onclick: () => toggleNotes(entry.id),
+          },
+          icon('note'),
+        ),
+      knownButton(entry, { word }),
+      hasNotes && h('div', { class: 'vx-notes', id: panelId, hidden: !isOpen }, notes(entry)),
     );
   }
 
@@ -652,6 +689,7 @@ export function createVocabulary(context) {
 
   document.addEventListener('keydown', onKeydown);
   renderModeSwitch();
+  renderLanguageSwitch();
 
   return {
     el,

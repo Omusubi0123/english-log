@@ -3,7 +3,6 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  accentOf,
   buildWordHeatmap,
   cardSides,
   createDeck,
@@ -83,11 +82,6 @@ test('heatmap arrows stay inside the range', () => {
   assert.equal(heatmapTarget('2026-05-10', 'ArrowDown', range), '2026-05-11');
   assert.equal(heatmapTarget('2026-12-30', 'ArrowRight', range), null);
   assert.equal(heatmapTarget('2026-05-10', 'a', range), null);
-});
-
-test('a date always has the same one of three accents', () => {
-  assert.equal(accentOf('2026-12-01'), accentOf('2026-12-04'));
-  assert.deepEqual(new Set(['2026-12-01', '2026-12-02', '2026-12-03'].map(accentOf)), new Set([0, 1, 2]));
 });
 
 test('the deck skips untranslated words, moves, flips and shuffles', () => {

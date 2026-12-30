@@ -16,18 +16,6 @@
   --accent: var(--purple);
 }
 
-.vx-accent-0 {
-  --accent: var(--blue);
-}
-
-.vx-accent-1 {
-  --accent: var(--purple);
-}
-
-.vx-accent-2 {
-  --accent: #39c5cf;
-}
-
 /* Summary */
 
 .vx-tiles {
@@ -94,6 +82,10 @@
   gap: 8px 12px;
 }
 
+.vx-language {
+  margin-left: auto;
+}
+
 /* Grid of words */
 
 .vx-results {
@@ -104,60 +96,98 @@
 .vx-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  align-items: start;
+  column-gap: 20px;
 }
 
 .vx-grid:focus {
   outline: none;
 }
 
-/* One slim row per word. */
-.vx-card {
+/* A dictionary line, not a card: about 31px for a short pair with a mouse. */
+.vx-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 8px;
-  padding: 5px 6px 5px 10px;
-  border-left: 3px solid var(--accent);
-}
-
-.vx-card.is-known {
-  border-color: #2ea043;
-  background: linear-gradient(160deg, #12261e, var(--surface) 65%);
-}
-
-.vx-card-main {
+  column-gap: 2px;
   min-width: 0;
+  padding-left: 6px;
+  border-bottom: 1px solid var(--border);
+  border-left: 2px solid transparent;
+}
+
+.vx-row.is-known {
+  border-left-color: #2ea043;
+  background: #101d19;
 }
 
 .vx-pair {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 10px;
+  min-width: 0;
+  padding: 4px 0;
   line-height: 1.5;
 }
 
-.vx-pair > p {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.vx-english {
+.vx-primary {
+  margin-right: 6px;
   font-size: 14px;
   font-weight: 600;
 }
 
-.vx-japanese {
-  color: #c3ccd5;
-  font-size: 13px;
+.vx-secondary {
+  color: var(--muted);
+  font-size: 12px;
 }
 
-.vx-card .status-button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 3px 8px;
-  font-size: 12px;
+.vx-notes-toggle,
+.vx-row .vx-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+}
+
+.vx-row .vx-check {
+  grid-column: 3;
+}
+
+/* The box around the icon shows that it can be checked. */
+.vx-check .icon {
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  color: transparent;
+}
+
+.vx-check:hover .icon {
+  color: var(--muted);
+}
+
+.vx-check[aria-pressed="true"] .icon {
+  border-color: #2ea043;
+  background: var(--green-button);
+  color: #fff;
+}
+
+.vx-check[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+.vx-notes-toggle[aria-expanded="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.vx-notes {
+  grid-column: 1 / -1;
+  padding-bottom: 6px;
 }
 
 .vx-pending {
@@ -200,40 +230,6 @@
   margin-top: 2px;
   color: var(--muted);
   font-size: 0.8rem;
-}
-
-.vx-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 10px;
-}
-
-.vx-meta .vx-source {
-  margin: 0;
-  font-size: 11px;
-}
-
-.vx-date {
-  position: relative;
-  padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
-  font-size: 11px;
-  line-height: 18px;
-}
-
-/* A 28px hit area without making the row taller or reaching over the words. */
-.vx-date::after {
-  position: absolute;
-  inset: -5px -2px;
-  content: '';
-}
-
-.vx-date:hover {
-  border-color: var(--accent);
 }
 
 /* Page arrows stay in reach at the bottom of the window while the grid is in view. */
@@ -366,6 +362,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .vx-notes-toggle,
+  .vx-row .vx-check {
+    width: 44px;
+    height: 44px;
+  }
+
   /* Above the fixed tab bar. */
   .vx-pager {
     bottom: calc(62px + env(safe-area-inset-bottom));
@@ -382,7 +384,20 @@
   }
 }
 
+/* Wider touch screens need the same target. */
+@media (pointer: coarse) {
+  .vx-notes-toggle,
+  .vx-row .vx-check {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 @media (forced-colors: active) {
+  .vx-check[aria-pressed="true"] .icon {
+    forced-color-adjust: none;
+  }
+
   .vx-progress-bar i {
     forced-color-adjust: none;
   }

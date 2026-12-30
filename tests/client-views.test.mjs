@@ -55,18 +55,64 @@ async function open(create) {
   return view.el;
 }
 
-test('a word is one row with both languages, note, date, direction and check', async () => {
+const primaryTexts = (el) => el.byClass('vx-primary').map((node) => node.textContent);
+const press = (el, text) => el.findAll((node) => node.tag === 'button' && node.textContent === text)[0].click();
+
+test('a word is one slim row without a date or direction, with notes behind a toggle', async () => {
   const el = await open(createVocabulary);
-  const [row] = el.byClass('vx-card');
-  for (const text of ['rationale', '根拠', 'メモの本文', '2025年1月15日', '調べた向き: 英→日', '覚えた']) {
-    assert.ok(row.textContent.includes(text), text);
+  const [row] = el.byClass('vx-row');
+  assert.ok(!row.className.split(' ').includes('card'));
+  for (const text of ['rationale', '根拠']) assert.ok(row.byClass('vx-pair')[0].textContent.includes(text), text);
+  for (const text of ['2025年', '調べた向き']) assert.ok(!row.textContent.includes(text), text);
+  const [check] = row.byClass('vx-check');
+  assert.equal(check.getAttribute('aria-label'), '覚えた: rationale');
+  assert.equal(check.textContent, '');
+
+  const toggle = () => el.byClass('vx-notes-toggle')[0];
+  const panel = () => el.byClass('vx-notes')[0];
+  assert.equal(toggle().getAttribute('aria-expanded'), 'false');
+  assert.equal(panel().getAttribute('hidden'), '');
+  await toggle().click();
+  assert.equal(toggle().getAttribute('aria-expanded'), 'true');
+  assert.equal(toggle().getAttribute('aria-controls'), panel().getAttribute('id'));
+  assert.equal(panel().getAttribute('hidden'), null);
+  assert.ok(panel().textContent.includes('メモの本文'));
+
+  // Saving a check redraws the list; the opened note stays open.
+  await el.byClass('vx-check')[0].click();
+  await settle();
+  assert.equal(toggle().getAttribute('aria-expanded'), 'true');
+});
+
+test('either language can lead the list, under any filter and across view modes', async () => {
+  const el = await open(createVocabulary);
+  assert.deepEqual(primaryTexts(el), ['rationale']);
+  await press(el, '日本語メイン');
+  for (const status of ['すべて', '未習得', 'すべて']) {
+    await press(el, status);
+    assert.deepEqual(primaryTexts(el), ['根拠'], status);
+    assert.equal(el.byClass('vx-secondary')[0].textContent, 'rationale');
   }
-  assert.deepEqual(row.children.map((child) => child.className.split(' ')[0]), ['vx-card-main', 'button']);
+  assert.equal(el.byClass('vx-check')[0].getAttribute('aria-label'), '覚えた: 根拠');
+
+  await press(el, '単語カード');
+  assert.equal(el.byClass('vx-language')[0].hidden, true);
+  // The practice direction is separate: the card still asks in the looked-up direction.
+  assert.equal(el.byClass('vx-face-text')[0].textContent, 'rationale');
+  await press(el, '一覧');
+  assert.equal(el.byClass('vx-language')[0].hidden, false);
+  assert.deepEqual(primaryTexts(el), ['根拠']);
+
+  // Leaving the page and coming back keeps the choice.
+  const again = await open(createVocabulary);
+  assert.deepEqual(primaryTexts(again), ['根拠']);
+  await press(again, '英語メイン');
+  assert.deepEqual(primaryTexts(again), ['rationale']);
 });
 
 test('checking a word shows no popup and keeps the pressed state and announcement', async () => {
   const el = await open(createVocabulary);
-  const button = () => el.byClass('status-learned')[0];
+  const button = () => el.byClass('vx-check')[0];
   assert.equal(button().getAttribute('aria-pressed'), 'false');
 
   for (const [pressed, message] of [['true', '「覚えた」にチェックしました'], ['false', '「これから」に戻しました']]) {
@@ -81,10 +127,10 @@ test('checking a word shows no popup and keeps the pressed state and announcemen
 test('a failed word check is still reported', async () => {
   const el = await open(createVocabulary);
   failure = 'write_conflict';
-  await el.byClass('status-learned')[0].click();
+  await el.byClass('vx-check')[0].click();
   await settle();
   assert.deepEqual(notices, [['同時に別の更新がありました。もう一度お試しください。', 'error']]);
-  assert.equal(el.byClass('status-learned')[0].getAttribute('aria-pressed'), 'false');
+  assert.equal(el.byClass('vx-check')[0].getAttribute('aria-pressed'), 'false');
 });
 
 test('phrase checks are quiet on success and reported on failure', async () => {
@@ -102,9 +148,13 @@ test('phrase checks are quiet on success and reported on failure', async () => {
   assert.equal(notices[0][1], 'error');
 });
 
-test('the word list has two columns, one on small screens, and a 44px check', async () => {
+test('the word list has two columns, one on small screens, slim rows and 44px touch targets', async () => {
   const css = await readFile(path.join(ROOT, 'src', 'client', 'vocabulary-enhanced.css'), 'utf8');
   assert.match(css, /\.vx-grid \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(css, /@media \(max-width: 780px\)[\s\S]*\.vx-grid \{\s*grid-template-columns: minmax\(0, 1fr\)/);
-  assert.match(css, /\.vx-card \.status-button \{\s*min-width: 44px;\s*min-height: 44px/);
+  assert.match(css, /\.vx-row \.vx-check \{[^}]*height: 30px/);
+  for (const query of ['max-width: 780px', 'pointer: coarse']) {
+    const block = css.slice(css.indexOf(`@media (${query})`));
+    assert.match(block, /\.vx-row \.vx-check \{\s*width: 44px;\s*height: 44px/, query);
+  }
 });
