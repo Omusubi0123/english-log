@@ -360,7 +360,8 @@ export function createVocabulary(context) {
       if (store.vocabulary) {
         store.vocabulary = store.vocabulary.map((item) => (item.id === id ? { ...item, learned: saved.learned } : item));
       }
-      if (!isDestroyed) context.notify(saved.learned ? '「覚えた」にチェックしました' : '「これから」に戻しました');
+      // Success shows in the row itself, so it is announced without a popup.
+      announcer.textContent = saved.learned ? '「覚えた」にチェックしました' : '「これから」に戻しました';
     } catch (error) {
       if (!isDestroyed) context.notify(error.message, 'error');
     }
@@ -370,29 +371,33 @@ export function createVocabulary(context) {
     renderBody();
   }
 
-  function wordCard(entry) {
+  /** One slim row: the words, notes and date on the left, the check on the right. */
+  function wordRow(entry) {
     return h(
       'li',
       { class: `card vx-card vx-accent-${accentOf(entry.date)}${entry.learned ? ' is-known' : ''}` },
-      side(entry, 'english', 'vx-english', 'en'),
-      side(entry, 'japanese', 'vx-japanese', 'ja'),
-      notes(entry),
-      h('p', { class: 'vx-source' }, `調べた向き: ${sourceLabel(entry)}`),
       h(
         'div',
-        { class: 'vx-card-footer' },
+        { class: 'vx-card-main' },
+        h('div', { class: 'vx-pair' }, side(entry, 'english', 'vx-english', 'en'), side(entry, 'japanese', 'vx-japanese', 'ja')),
+        notes(entry),
         h(
-          'button',
-          {
-            type: 'button',
-            class: 'vx-date',
-            title: 'この日の単語に絞り込む',
-            onclick: () => applyOutsideFilter({ date: entry.date }),
-          },
-          formatDate(entry.date),
+          'div',
+          { class: 'vx-meta' },
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'vx-date',
+              title: 'この日の単語に絞り込む',
+              onclick: () => applyOutsideFilter({ date: entry.date }),
+            },
+            formatDate(entry.date),
+          ),
+          h('span', { class: 'vx-source', title: '調べた向き' }, srOnly('調べた向き: '), sourceLabel(entry)),
         ),
-        knownButton(entry),
       ),
+      knownButton(entry),
     );
   }
 
@@ -442,7 +447,7 @@ export function createVocabulary(context) {
     const view = paginate(matches, page);
     page = view.page;
     body.replaceChildren(
-      h('ul', { class: 'vx-grid', tabindex: '-1', 'data-focus-fallback': true }, view.items.map(wordCard)),
+      h('ul', { class: 'vx-grid', tabindex: '-1', 'data-focus-fallback': true }, view.items.map(wordRow)),
       pager(view),
     );
   }

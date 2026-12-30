@@ -1,7 +1,8 @@
-// Template for a direct Cloudflare deployment. See "Cloudflare deployment" in README.md.
-// Copy to wrangler.jsonc (ignored by Git) and replace every REPLACE_WITH_ value there.
+// Template for a direct Cloudflare deployment. See README.md before using it.
+// Copy to wrangler.jsonc (ignored by Git) and replace every REPLACE_WITH_ value there, including
+// the domain: a hostname in a zone of your own Cloudflare account. Check TIME_ZONE as well.
 // Never put credentials in either file. With a placeholder left in the Access settings the
-// Worker answers 503 to everything.
+// Worker answers 503 to everything. Everything optional is off.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "english-log",
@@ -14,7 +15,7 @@
   "build": { "command": "npm run build" },
 
   // The custom domain is the only way in, so that Access cannot be bypassed.
-  "routes": [{ "pattern": "english-log.example.com", "custom_domain": true }],
+  "routes": [{ "pattern": "REPLACE_WITH_YOUR_DOMAIN", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false,
 
@@ -32,11 +33,14 @@
     "AUTH_MODE": "cloudflare-access",
     "ACCESS_TEAM_DOMAIN": "REPLACE_WITH_TEAM_NAME.cloudflareaccess.com",
     "ACCESS_AUD": "REPLACE_WITH_APPLICATION_AUDIENCE_TAG",
-    "APP_ORIGIN": "https://english-log.example.com",
-    "TIME_ZONE": "Asia/Singapore",
+    "APP_ORIGIN": "https://REPLACE_WITH_YOUR_DOMAIN",
+    // Your IANA zone, such as "Europe/London" or "America/New_York". It decides "today", so use
+    // the same zone for your daily audit. A misspelt name silently falls back to Asia/Singapore.
+    "TIME_ZONE": "UTC",
 
     // Discord (optional). Identifiers only; the token is the secret DISCORD_BOT_TOKEN, set with
-    // "npx wrangler secret put". Without the secret nothing contacts Discord.
+    // "npx wrangler secret put". Without the secret nothing contacts Discord, and these
+    // placeholders can stay.
     "DISCORD_GUILD_ID": "REPLACE_WITH_SERVER_ID",
     "DISCORD_INFO_CHANNEL_ID": "REPLACE_WITH_INFO_CHANNEL_ID",
     "DISCORD_REPORT_CHANNEL_ID": "REPLACE_WITH_REPORT_CHANNEL_ID",
@@ -49,11 +53,14 @@
     "DISCORD_AI_ENABLED": "false",
     "DISCORD_AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
     "DISCORD_AI_DAILY_LIMIT": "20",
+    // How many earlier messages of a channel the Gateway sends to the model with a question,
+    // 0 to 10. With "0" no history is read; a message you reply to is still included.
+    "DISCORD_CONTEXT_LIMIT": "0",
     // "true" fills missing vocabulary translations with Workers AI (needs the "ai" binding).
     "DISCORD_VOCAB_AI_ENABLED": "false"
   },
 
-  // Every minute: Gateway health check, backfill and, after 22:00 Asia/Singapore, the daily import.
+  // Every minute: Gateway health check, backfill and, after 22:00 in TIME_ZONE, the daily import.
   "triggers": { "crons": ["* * * * *"] },
 
   // Exactly one object, "discord-gateway", holds the Gateway connection. It has no public route.

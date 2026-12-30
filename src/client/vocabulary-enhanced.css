@@ -104,18 +104,20 @@
 .vx-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 6px;
 }
 
 .vx-grid:focus {
   outline: none;
 }
 
+/* One slim row per word. */
 .vx-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 10px;
   border-left: 3px solid var(--accent);
 }
 
@@ -124,14 +126,38 @@
   background: linear-gradient(160deg, #12261e, var(--surface) 65%);
 }
 
-.vx-english {
-  font-size: 16px;
-  font-weight: 600;
+.vx-card-main {
+  min-width: 0;
+}
+
+.vx-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
   line-height: 1.5;
+}
+
+.vx-pair > p {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.vx-english {
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .vx-japanese {
   color: #c3ccd5;
+  font-size: 13px;
+}
+
+.vx-card .status-button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 3px 8px;
+  font-size: 12px;
 }
 
 .vx-pending {
@@ -176,24 +202,34 @@
   font-size: 0.8rem;
 }
 
-.vx-card-footer {
+.vx-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 8px;
+  gap: 2px 10px;
+}
+
+.vx-meta .vx-source {
+  margin: 0;
+  font-size: 11px;
 }
 
 .vx-date {
+  position: relative;
   padding: 0 8px;
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
   font-size: 11px;
-  line-height: 20px;
+  line-height: 18px;
+}
+
+/* A 28px hit area without making the row taller or reaching over the words. */
+.vx-date::after {
+  position: absolute;
+  inset: -5px -2px;
+  content: '';
 }
 
 .vx-date:hover {

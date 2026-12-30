@@ -280,11 +280,16 @@ test('the Wrangler template is locked down and holds only placeholders', async (
   const config = JSON.parse(source.replace(/^\s*\/\/.*$/gm, ''));
   assert.equal(config.main, 'dist/server/index.js');
   assert.equal(config.build.command, 'npm run build');
-  assert.deepEqual(config.routes, [{ pattern: 'english-log.example.com', custom_domain: true }]);
+  assert.deepEqual(config.routes, [{ pattern: 'REPLACE_WITH_YOUR_DOMAIN', custom_domain: true }]);
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
+  assert.equal(config.observability.enabled, false);
   assert.equal(config.vars.AUTH_MODE, 'cloudflare-access');
-  assert.equal(config.vars.APP_ORIGIN, 'https://english-log.example.com');
+  assert.equal(config.vars.APP_ORIGIN, 'https://REPLACE_WITH_YOUR_DOMAIN');
+  for (const flag of ['DISCORD_MENTIONS_ENABLED', 'DISCORD_GATEWAY_ENABLED', 'DISCORD_AI_ENABLED', 'DISCORD_VOCAB_AI_ENABLED']) {
+    assert.equal(config.vars[flag], 'false', flag);
+  }
+  assert.equal(config.vars.DISCORD_CONTEXT_LIMIT, '0');
   const [database] = config.d1_databases;
   assert.equal(database.binding, 'DB');
   assert.equal(database.migrations_dir, 'drizzle');

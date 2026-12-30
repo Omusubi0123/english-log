@@ -237,7 +237,8 @@ export function createPhrases(context) {
     saving.add(phrase.id);
     try {
       await savePhraseStatus(phrase.id, nextStatus);
-      context.notify(`「${STATUS_LABELS[nextStatus]}」にしました`);
+      // The pressed button shows the result; this only tells screen readers.
+      announcer.textContent = `「${STATUS_LABELS[nextStatus]}」にしました`;
     } catch (error) {
       context.notify(error.message, 'error');
     }

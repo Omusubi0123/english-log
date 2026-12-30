@@ -21,6 +21,9 @@ wrangler.json
 wrangler.jsonc
 wrangler.toml
 
+# Deployment metadata of one particular host project
+.openai/hosting.json
+
 # Credentials
 .env
 .env.*
